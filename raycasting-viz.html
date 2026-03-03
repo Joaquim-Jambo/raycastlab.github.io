@@ -1,0 +1,1255 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Raycasting — Raios & Rotação</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Space+Grotesk:wght@300;500;700&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #090b0f;
+    --surface: #10131a;
+    --surface2: #13171f;
+    --border: #1c2230;
+    --accent: #00e5ff;
+    --accent2: #ff6b35;
+    --accent3: #a8ff78;
+    --purple: #b06fff;
+    --text: #c8d0dc;
+    --dim: #3e4d63;
+    --dir-color: #a8ff78;
+    --plane-color: #ff6b35;
+    --selected-ray: #ffe066;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Grotesk', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 28px 16px 56px;
+  }
+
+  .header { text-align: center; margin-bottom: 20px; }
+  .header h1 { font-size: 1rem; font-weight: 300; letter-spacing: 0.2em; text-transform: uppercase; color: var(--dim); }
+  .header h1 span { color: var(--accent); font-weight: 700; }
+
+  .tabs {
+    display: flex; gap: 4px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px; padding: 4px;
+    margin-bottom: 20px;
+  }
+  .tab {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase;
+    padding: 7px 22px; border-radius: 7px;
+    cursor: pointer; color: var(--dim);
+    border: none; background: transparent; transition: all .18s;
+  }
+  .tab.active { background: var(--border); color: var(--accent); }
+
+  .page { display: none; width: 100%; max-width: 980px; flex-direction: column; gap: 18px; }
+  .page.visible { display: flex; }
+
+  .layout { display: grid; grid-template-columns: 440px 1fr; gap: 18px; width: 100%; }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px; overflow: hidden;
+  }
+  .panel-title {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.62rem; letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--dim); padding: 9px 16px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(255,255,255,0.015);
+  }
+
+  canvas { display: block; }
+  #topView    { width: 440px; height: 440px; }
+  #topViewRot { width: 440px; height: 440px; }
+  #screenView { width: 100%; height: 108px; }
+
+  .right-col { display: flex; flex-direction: column; gap: 13px; }
+
+  .controls { padding: 13px 16px; display: flex; flex-direction: column; gap: 12px; }
+  .slider-row { display: flex; align-items: center; gap: 10px; }
+  .slider-label { font-family: 'IBM Plex Mono', monospace; font-size: 0.7rem; color: var(--dim); width: 96px; flex-shrink: 0; }
+  input[type=range] { flex: 1; appearance: none; height: 3px; background: var(--border); border-radius: 2px; outline: none; cursor: pointer; }
+  input[type=range]::-webkit-slider-thumb { appearance: none; width: 13px; height: 13px; border-radius: 50%; background: var(--accent); cursor: pointer; box-shadow: 0 0 8px var(--accent); }
+  .val-badge { font-family: 'IBM Plex Mono', monospace; font-size: 0.7rem; color: var(--accent); width: 56px; text-align: right; }
+
+  .info-box { padding: 12px 16px; border-top: 1px solid var(--border); display: grid; grid-template-columns: 1fr 1fr; gap: 9px 18px; }
+  .info-item { display: flex; flex-direction: column; gap: 2px; }
+  .info-key { font-family: 'IBM Plex Mono', monospace; font-size: 0.58rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); }
+  .info-val { font-family: 'IBM Plex Mono', monospace; font-size: 0.82rem; color: var(--accent); }
+  .info-val.green  { color: var(--accent3); }
+  .info-val.orange { color: var(--accent2); }
+  .info-val.yellow { color: var(--selected-ray); }
+  .info-val.purple { color: var(--purple); }
+
+  .formula {
+    background: #0c0f15; border: 1px solid var(--border);
+    border-radius: 8px; padding: 11px 15px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.7rem; line-height: 1.85; color: #50617a;
+  }
+  .formula .hl  { color: var(--accent); }
+  .formula .hl2 { color: var(--accent2); }
+  .formula .hl3 { color: var(--accent3); }
+  .formula .hlp { color: var(--purple); }
+  .formula .hly { color: var(--selected-ray); }
+
+  .rot-buttons { display: flex; gap: 10px; padding: 0 16px 14px; align-items: center; }
+  .rot-btn {
+    font-family: 'IBM Plex Mono', monospace; font-size: 0.72rem; letter-spacing: 0.08em;
+    padding: 7px 18px; border: 1px solid var(--border); border-radius: 7px;
+    background: var(--surface2); color: var(--text);
+    cursor: pointer; user-select: none; transition: all .12s;
+  }
+  .rot-btn:hover, .rot-btn.active { background: rgba(176,111,255,0.18); border-color: var(--purple); color: var(--purple); }
+  .auto-btn {
+    margin-left: auto;
+    font-family: 'IBM Plex Mono', monospace; font-size: 0.68rem; letter-spacing: 0.1em;
+    padding: 7px 14px; border: 1px solid var(--border); border-radius: 7px;
+    background: transparent; color: var(--dim); cursor: pointer; transition: all .15s;
+  }
+  .auto-btn.on { background: rgba(0,229,255,0.1); border-color: var(--accent); color: var(--accent); }
+
+  .trail-row { display: flex; align-items: center; gap: 10px; padding: 0 16px 14px; }
+  .trail-label { font-family: 'IBM Plex Mono', monospace; font-size: 0.68rem; color: var(--dim); }
+  .toggle { width: 34px; height: 18px; background: var(--border); border-radius: 9px; position: relative; cursor: pointer; transition: background .15s; flex-shrink: 0; }
+  .toggle.on { background: var(--purple); }
+  .toggle::after { content: ''; position: absolute; width: 12px; height: 12px; background: #fff; border-radius: 50%; top: 3px; left: 3px; transition: left .15s; }
+  .toggle.on::after { left: 19px; }
+
+  .matrix-row { display: flex; gap: 14px; padding: 0 16px 14px; }
+  .matrix-box { flex: 1; background: #0c0f15; border: 1px solid var(--border); border-radius: 8px; padding: 10px 13px; font-family: 'IBM Plex Mono', monospace; font-size: 0.67rem; line-height: 1.72; }
+  .matrix-title { font-size: 0.57rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); margin-bottom: 6px; }
+  .mk { color: #50617a; }
+  .mv { color: var(--purple); }
+
+  .hint { font-size: 0.64rem; color: var(--dim); text-align: center; letter-spacing: 0.06em; padding: 5px 0 9px; }
+  .reset-btn {
+    font-family: 'IBM Plex Mono', monospace; font-size: 0.65rem;
+    padding: 5px 12px; border: 1px solid var(--border); border-radius: 6px;
+    background: transparent; color: var(--dim); cursor: pointer;
+    margin-left: 8px; transition: all .15s;
+  }
+  .reset-btn:hover { border-color: var(--dim); color: var(--text); }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Raycasting — <span>raios & rotação</span></h1>
+</div>
+
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('rays')">Direção dos Raios</button>
+  <button class="tab" onclick="switchTab('rot')">Rotação</button>
+  <button class="tab" onclick="switchTab('proj')">Regra de Ouro</button>
+  <button class="tab" onclick="switchTab('dda')">Distância DDA</button>
+</div>
+
+<!-- ══════════ PAGE: RAYS ══════════ -->
+<div class="page visible" id="page-rays">
+  <div class="layout">
+    <div class="panel">
+      <div class="panel-title">Vista de cima (top-down)</div>
+      <canvas id="topView" width="440" height="440"></canvas>
+    </div>
+    <div class="right-col">
+      <div class="panel">
+        <div class="panel-title">Colunas da tela — arraste para selecionar x</div>
+        <canvas id="screenView" width="600" height="108"></canvas>
+        <p class="hint">← arraste sobre as colunas →</p>
+      </div>
+      <div class="panel">
+        <div class="panel-title">Parâmetros</div>
+        <div class="controls">
+          <div class="slider-row">
+            <span class="slider-label">Ângulo dir.</span>
+            <input type="range" id="angle" min="0" max="360" value="20" step="1">
+            <span class="val-badge" id="angleVal">20°</span>
+          </div>
+          <div class="slider-row">
+            <span class="slider-label">FOV</span>
+            <input type="range" id="fov" min="20" max="120" value="66" step="1">
+            <span class="val-badge" id="fovVal">66°</span>
+          </div>
+          <div class="slider-row">
+            <span class="slider-label">Largura tela</span>
+            <input type="range" id="sw" min="4" max="32" value="16" step="1">
+            <span class="val-badge" id="swVal">16 px</span>
+          </div>
+        </div>
+        <div class="info-box">
+          <div class="info-item"><span class="info-key">dir (X, Y)</span><span class="info-val green" id="dirVec">—</span></div>
+          <div class="info-item"><span class="info-key">plane (X, Y)</span><span class="info-val orange" id="planeVec">—</span></div>
+          <div class="info-item"><span class="info-key">coluna x</span><span class="info-val yellow" id="selX">—</span></div>
+          <div class="info-item"><span class="info-key">cameraX</span><span class="info-val yellow" id="selCamX">—</span></div>
+          <div class="info-item"><span class="info-key">rayDir (X, Y)</span><span class="info-val yellow" id="selRay">—</span></div>
+          <div class="info-item"><span class="info-key">ângulo do raio</span><span class="info-val yellow" id="selAngle">—</span></div>
+        </div>
+      </div>
+      <div class="formula">
+        <span class="hl3">// cameraX — varia de -1 a +1</span><br>
+        double cameraX = 2 * <span class="hly">x</span> / (double)screenWidth - 1;<br><br>
+        double rayDirX = <span class="hl3">dirX</span> + <span class="hl2">planeX</span> * <span class="hly">cameraX</span>;<br>
+        double rayDirY = <span class="hl3">dirY</span> + <span class="hl2">planeY</span> * <span class="hly">cameraX</span>;<br>
+        <span style="color:#2e3e52">// raio = dir + plano × cameraX</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ PAGE: ROTATION ══════════ -->
+<div class="page" id="page-rot">
+  <div class="layout">
+    <div class="panel">
+      <div class="panel-title">Vista de cima — rastro de rotação</div>
+      <canvas id="topViewRot" width="440" height="440"></canvas>
+    </div>
+    <div class="right-col">
+      <div class="panel">
+        <div class="panel-title">Controles</div>
+        <div class="controls">
+          <div class="slider-row">
+            <span class="slider-label">Velocidade</span>
+            <input type="range" id="rotSpeed" min="1" max="15" value="4" step="0.5">
+            <span class="val-badge" id="rotSpeedVal">4°/passo</span>
+          </div>
+          <div class="slider-row">
+            <span class="slider-label">FOV</span>
+            <input type="range" id="fovRot" min="20" max="120" value="66" step="1">
+            <span class="val-badge" id="fovRotVal">66°</span>
+          </div>
+        </div>
+        <div class="rot-buttons">
+          <button class="rot-btn" id="btnLeft"  onmousedown="startRot(-1)" onmouseup="stopRot()" onmouseleave="stopRot()" ontouchstart="startRot(-1)" ontouchend="stopRot()">◀ Esquerda</button>
+          <button class="rot-btn" id="btnRight" onmousedown="startRot(1)"  onmouseup="stopRot()" onmouseleave="stopRot()" ontouchstart="startRot(1)"  ontouchend="stopRot()">Direita ▶</button>
+          <button class="auto-btn" id="autoBtn" onclick="toggleAuto()">AUTO</button>
+          <button class="reset-btn" onclick="resetRot()">reset</button>
+        </div>
+        <div class="trail-row">
+          <div class="toggle on" id="trailToggle" onclick="toggleTrail()"></div>
+          <span class="trail-label">Mostrar rastro (últimas posições)</span>
+        </div>
+        <div class="info-box">
+          <div class="info-item"><span class="info-key">ângulo atual</span><span class="info-val purple" id="rotAngle">—</span></div>
+          <div class="info-item"><span class="info-key">passo (rad)</span><span class="info-val purple" id="rotSpeedRad">—</span></div>
+          <div class="info-item"><span class="info-key">dir antes</span><span class="info-val green" id="dirBefore">—</span></div>
+          <div class="info-item"><span class="info-key">dir depois</span><span class="info-val green" id="dirAfter">—</span></div>
+          <div class="info-item"><span class="info-key">plane antes</span><span class="info-val orange" id="planeBefore">—</span></div>
+          <div class="info-item"><span class="info-key">plane depois</span><span class="info-val orange" id="planeAfter">—</span></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">Matriz de rotação 2D — valores ao vivo</div>
+        <div class="matrix-row" style="padding-top:13px;">
+          <div class="matrix-box">
+            <div class="matrix-title">Matriz (rotSpeed = s)</div>
+            <span class="mk">⎡ cos(s)  -sin(s) ⎤</span><br>
+            <span class="mk">⎣ sin(s)   cos(s) ⎦</span><br><br>
+            <span class="mk">cos(s) = </span><span class="mv" id="mcos">—</span><br>
+            <span class="mk">sin(s) = </span><span class="mv" id="msin">—</span>
+          </div>
+          <div class="matrix-box">
+            <div class="matrix-title">Aplicado ao dir</div>
+            <span class="mk">newX = dirX·<span class="mv" id="m_cos1">—</span></span><br>
+            <span class="mk">     - dirY·<span class="mv" id="m_sin1">—</span></span><br>
+            <span class="mk">     = <span style="color:var(--accent3)" id="m_newDirX">—</span></span><br><br>
+            <span class="mk">newY = dirX·<span class="mv" id="m_sin2">—</span></span><br>
+            <span class="mk">     + dirY·<span class="mv" id="m_cos2">—</span></span><br>
+            <span class="mk">     = <span style="color:var(--accent3)" id="m_newDirY">—</span></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="formula">
+        <span class="hlp">// dir e plane giram juntos — mesma matriz:</span><br>
+        double oldDirX   = dirX;<br>
+        dirX  = <span class="hl3">dirX</span>   * cos(<span class="hlp">s</span>) - <span class="hl3">dirY</span>   * sin(<span class="hlp">s</span>);<br>
+        dirY  = oldDirX  * sin(<span class="hlp">s</span>) + <span class="hl3">dirY</span>   * cos(<span class="hlp">s</span>);<br><br>
+        double oldPlaneX = planeX;<br>
+        planeX = <span class="hl2">planeX</span> * cos(<span class="hlp">s</span>) - <span class="hl2">planeY</span> * sin(<span class="hlp">s</span>);<br>
+        planeY = oldPlaneX* sin(<span class="hlp">s</span>) + <span class="hl2">planeY</span> * cos(<span class="hlp">s</span>);<br>
+        <span style="color:#2e3e52">// ângulo entre dir e plane nunca muda!</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ PAGE: PROJECTION ══════════ -->
+<div class="page" id="page-proj">
+  <div class="layout">
+    <div class="panel">
+      <div class="panel-title">Vista lateral — projeção da fatia na tela</div>
+      <canvas id="projView" width="440" height="440"></canvas>
+    </div>
+    <div class="right-col">
+      <div class="panel">
+        <div class="panel-title">Resultado na tela — 5 distâncias simultâneas</div>
+        <canvas id="projScreen" width="600" height="130"></canvas>
+      </div>
+      <div class="panel">
+        <div class="panel-title">Parâmetros</div>
+        <div class="controls">
+          <div class="slider-row">
+            <span class="slider-label">Distância</span>
+            <input type="range" id="projDist" min="0.3" max="6" value="2" step="0.05">
+            <span class="val-badge" id="projDistVal">2.00</span>
+          </div>
+          <div class="slider-row">
+            <span class="slider-label">Alt. da tela</span>
+            <input type="range" id="projSH" min="60" max="600" value="240" step="10">
+            <span class="val-badge" id="projSHVal">240 px</span>
+          </div>
+          <div class="slider-row">
+            <span class="slider-label">Alt. da parede</span>
+            <input type="range" id="projWH" min="0.3" max="3" value="1" step="0.05">
+            <span class="val-badge" id="projWHVal">1.0 u</span>
+          </div>
+        </div>
+        <div class="info-box">
+          <div class="info-item"><span class="info-key">distância</span><span class="info-val" id="pi_dist">—</span></div>
+          <div class="info-item"><span class="info-key">altura da tela (px)</span><span class="info-val green" id="pi_sh">—</span></div>
+          <div class="info-item"><span class="info-key">altura da fatia (px)</span><span class="info-val yellow" id="pi_slice">—</span></div>
+          <div class="info-item"><span class="info-key">% da tela ocupada</span><span class="info-val orange" id="pi_pct">—</span></div>
+          <div class="info-item"><span class="info-key">drawStart (topo)</span><span class="info-val" id="pi_top">—</span></div>
+          <div class="info-item"><span class="info-key">drawEnd (base)</span><span class="info-val" id="pi_bot">—</span></div>
+        </div>
+      </div>
+      <div class="formula">
+        <span class="hl">// A Regra de Ouro:</span><br>
+        int lineHeight = (int)(screenHeight / <span style="color:#ff6b99">perpWallDist</span>);<br><br>
+        <span style="color:#2e3e52">// Centralizando na tela:</span><br>
+        int drawStart = -lineHeight / 2 + screenHeight / 2;<br>
+        int drawEnd   =  lineHeight / 2 + screenHeight / 2;<br><br>
+        <span class="hl">// Perspectiva correta: fatia ∝ 1/distância</span><br>
+        <span style="color:#2e3e52">// perto → alta  |  longe → baixa</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ PAGE: DDA ══════════ -->
+<div class="page" id="page-dda">
+  <div class="layout">
+    <div class="panel">
+      <div class="panel-title">Mapa — clique para mudar paredes · arraste para mover jogador</div>
+      <canvas id="ddaView" width="440" height="440"></canvas>
+    </div>
+    <div class="right-col">
+      <div class="panel">
+        <div class="panel-title">Passo a passo DDA</div>
+        <div class="controls" style="padding-bottom:8px">
+          <div class="slider-row">
+            <span class="slider-label">Ângulo dir.</span>
+            <input type="range" id="ddaAngle" min="0" max="360" value="30" step="1">
+            <span class="val-badge" id="ddaAngleVal">30°</span>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;padding:0 16px 14px;align-items:center;flex-wrap:wrap">
+          <button class="rot-btn" onclick="ddaStep(-1)">&#9664; Anterior</button>
+          <button class="rot-btn" onclick="ddaStep(1)">Próximo &#9654;</button>
+          <button class="auto-btn" id="ddaAutoBtn" onclick="toggleDdaAuto()">AUTO</button>
+          <button class="reset-btn" onclick="ddaReset()">reset</button>
+          <span style="font-family:IBM Plex Mono,monospace;font-size:0.7rem;color:var(--purple);margin-left:auto" id="ddaStepLabel">passo 0</span>
+        </div>
+        <div class="info-box" style="grid-template-columns:1fr 1fr 1fr">
+          <div class="info-item"><span class="info-key">célula (mapX,Y)</span><span class="info-val" id="dda_cell">—</span></div>
+          <div class="info-item"><span class="info-key">lado atingido</span><span class="info-val" id="dda_side">—</span></div>
+          <div class="info-item"><span class="info-key">passo nº</span><span class="info-val purple" id="dda_stepn">—</span></div>
+          <div class="info-item"><span class="info-key">deltaDistX</span><span class="info-val green" id="dda_ddx">—</span></div>
+          <div class="info-item"><span class="info-key">deltaDistY</span><span class="info-val orange" id="dda_ddy">—</span></div>
+          <div class="info-item"><span class="info-key">sideDistX</span><span class="info-val green" id="dda_sdx">—</span></div>
+          <div class="info-item"><span class="info-key">sideDistY</span><span class="info-val orange" id="dda_sdy">—</span></div>
+          <div class="info-item"><span class="info-key">dist. euclidiana</span><span class="info-val yellow" id="dda_euclid">—</span></div>
+          <div class="info-item"><span class="info-key">perpWallDist</span><span class="info-val" style="color:#ff6b99" id="dda_perp">—</span></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-title">Correção fisheye — euclidiana (cima) vs perpendicular (baixo)</div>
+        <canvas id="ddaFisheye" width="600" height="90"></canvas>
+      </div>
+      <div class="formula">
+        <span style="color:#3e4d63">// deltaDist — distância entre cruzamentos de grade:</span><br>
+        <span class="hl3">deltaDistX</span> = abs(1 / rayDirX);<span style="color:#3e4d63">  // mesmo que sqrt(1+(ryD/rxD)²)</span><br>
+        <span class="hl2">deltaDistY</span> = abs(1 / rayDirY);<br><br>
+        <span style="color:#3e4d63">// A cada passo avança pelo cruzamento mais próximo.</span><br>
+        <span style="color:#3e4d63">// Ao atingir parede, distância PERPENDICULAR:</span><br>
+        if (side == X) <span style="color:#ff6b99">perpWallDist</span> = sideDistX - <span class="hl3">deltaDistX</span>;<br>
+        if (side == Y) <span style="color:#ff6b99">perpWallDist</span> = sideDistY - <span class="hl2">deltaDistY</span>;<br>
+        <span style="color:#2e3e52">// evita o efeito olho-de-peixe!</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ──────────────────────────────────────────────
+// SHARED HELPERS
+// ──────────────────────────────────────────────
+const CX = 220, CY = 220, SCALE = 125;
+
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+function getVecs(deg, fov) {
+  const a = deg * Math.PI / 180;
+  const halfTan = Math.tan(fov * Math.PI / 360);
+  return {
+    dirX:   Math.cos(a), dirY:  Math.sin(a),
+    planeX: -Math.sin(a) * halfTan,
+    planeY:  Math.cos(a) * halfTan
+  };
+}
+
+function applyRot(dirX, dirY, planeX, planeY, s) {
+  const cs = Math.cos(s), sn = Math.sin(s);
+  const odx = dirX, opx = planeX;
+  return {
+    dirX:   odx * cs - dirY  * sn, dirY:   odx * sn + dirY  * cs,
+    planeX: opx * cs - planeY * sn, planeY: opx * sn + planeY * cs
+  };
+}
+
+function drawArrow(ctx, x1, y1, x2, y2, color, lw) {
+  const dx = x2-x1, dy = y2-y1, len = Math.sqrt(dx*dx+dy*dy);
+  if (len < 2) return;
+  const ux = dx/len, uy = dy/len, hw = 7, hl = 12;
+  ctx.strokeStyle = color; ctx.lineWidth = lw || 2; ctx.setLineDash([]);
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2 - ux*hl, y2 - uy*hl); ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - ux*hl - uy*hw, y2 - uy*hl + ux*hw);
+  ctx.lineTo(x2 - ux*hl + uy*hw, y2 - uy*hl - ux*hw);
+  ctx.closePath(); ctx.fill();
+}
+
+function drawGridAxes(ctx, W, H) {
+  ctx.strokeStyle = 'rgba(255,255,255,0.034)'; ctx.lineWidth = 1;
+  for (let i = 0; i <= W; i += 40) {
+    ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i,H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0,i); ctx.lineTo(W,i); ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+  ctx.beginPath(); ctx.moveTo(CX,0); ctx.lineTo(CX,H); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0,CY); ctx.lineTo(W,CY); ctx.stroke();
+}
+
+// ──────────────────────────────────────────────
+// TAB SWITCHING
+// ──────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t, i) => t.classList.toggle('active', ['rays','rot','proj','dda'][i] === name));
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('visible'));
+  document.getElementById('page-' + name).classList.add('visible');
+  if (name === 'rot')  drawRot();
+  if (name === 'proj') drawProj();
+  if (name === 'dda')  drawDDA();
+}
+
+// ──────────────────────────────────────────────
+// RAYS PAGE
+// ──────────────────────────────────────────────
+const topCanvas    = document.getElementById('topView');
+const topCtx       = topCanvas.getContext('2d');
+const screenCanvas = document.getElementById('screenView');
+const scrCtx       = screenCanvas.getContext('2d');
+
+let angleDeg = 20, fovDeg = 66, screenWidth = 16, selectedCol = 8;
+
+document.getElementById('angle').addEventListener('input', e => { angleDeg    = +e.target.value; document.getElementById('angleVal').textContent = angleDeg + '°';             drawRays(); });
+document.getElementById('fov')  .addEventListener('input', e => { fovDeg      = +e.target.value; document.getElementById('fovVal').textContent   = fovDeg + '°';               drawRays(); });
+document.getElementById('sw')   .addEventListener('input', e => { screenWidth = +e.target.value; document.getElementById('swVal').textContent    = screenWidth + ' px'; selectedCol = Math.floor(screenWidth/2); drawRays(); });
+
+let dragging = false;
+function colFromEvent(e) {
+  const rect = screenCanvas.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  return Math.max(0, Math.min(screenWidth - 1, Math.floor((clientX - rect.left) / rect.width * screenWidth)));
+}
+screenCanvas.addEventListener('mousedown',  e => { dragging = true; selectedCol = colFromEvent(e); drawRays(); });
+screenCanvas.addEventListener('mousemove',  e => { if (dragging) { selectedCol = colFromEvent(e); drawRays(); } });
+screenCanvas.addEventListener('mouseup',    () => dragging = false);
+screenCanvas.addEventListener('touchstart', e => { e.preventDefault(); dragging = true; selectedCol = colFromEvent(e); drawRays(); });
+screenCanvas.addEventListener('touchmove',  e => { e.preventDefault(); if (dragging) { selectedCol = colFromEvent(e); drawRays(); } });
+screenCanvas.addEventListener('touchend',   () => dragging = false);
+
+function getRay(col, dirX, dirY, planeX, planeY) {
+  const cameraX = 2 * col / (screenWidth - 1) - 1;
+  return { cameraX, rxD: dirX + planeX * cameraX, ryD: dirY + planeY * cameraX };
+}
+
+function drawRays() {
+  const { dirX, dirY, planeX, planeY } = getVecs(angleDeg, fovDeg);
+  const W = topCanvas.width, H = topCanvas.height;
+  topCtx.clearRect(0, 0, W, H);
+  drawGridAxes(topCtx, W, H);
+
+  // All non-selected rays
+  for (let col = 0; col < screenWidth; col++) {
+    if (col === selectedCol) continue;
+    const cX = 2 * col / (screenWidth - 1) - 1;
+    topCtx.strokeStyle = 'rgba(0,229,255,0.10)'; topCtx.lineWidth = 1; topCtx.setLineDash([]);
+    topCtx.beginPath(); topCtx.moveTo(CX, CY);
+    topCtx.lineTo(CX + (dirX + planeX*cX)*SCALE*1.5, CY + (dirY + planeY*cX)*SCALE*1.5); topCtx.stroke();
+  }
+
+  // Plane
+  const px1 = CX + (dirX+planeX)*SCALE, py1 = CY + (dirY+planeY)*SCALE;
+  const px2 = CX + (dirX-planeX)*SCALE, py2 = CY + (dirY-planeY)*SCALE;
+  topCtx.strokeStyle = 'var(--plane-color)'; topCtx.lineWidth = 2.5; topCtx.setLineDash([]);
+  topCtx.beginPath(); topCtx.moveTo(px1,py1); topCtx.lineTo(px2,py2); topCtx.stroke();
+  topCtx.fillStyle = 'var(--plane-color)'; topCtx.font = '600 10px IBM Plex Mono';
+  topCtx.fillText('x=0', px2-26, py2+4);
+  topCtx.fillText('x='+(screenWidth-1), px1+5, py1+4);
+  topCtx.fillStyle = 'rgba(255,107,53,0.4)'; topCtx.font = '500 9px IBM Plex Mono';
+  topCtx.fillText('plano da câmera', CX+dirX*SCALE-40, CY+dirY*SCALE-9);
+
+  // Dir arrow
+  drawArrow(topCtx, CX, CY, CX+dirX*SCALE, CY+dirY*SCALE, 'var(--dir-color)', 2.5);
+  topCtx.fillStyle = 'var(--dir-color)'; topCtx.font = '600 11px IBM Plex Mono';
+  topCtx.fillText('dir', CX+dirX*SCALE*0.5+5, CY+dirY*SCALE*0.5-5);
+
+  // Selected ray
+  const { cameraX, rxD, ryD } = getRay(selectedCol, dirX, dirY, planeX, planeY);
+  drawArrow(topCtx, CX, CY, CX+rxD*SCALE*1.7, CY+ryD*SCALE*1.7, 'var(--selected-ray)', 2.2);
+  const dotX = CX + (dirX+planeX*cameraX)*SCALE, dotY = CY + (dirY+planeY*cameraX)*SCALE;
+  topCtx.fillStyle = 'var(--selected-ray)';
+  topCtx.beginPath(); topCtx.arc(dotX, dotY, 4, 0, Math.PI*2); topCtx.fill();
+  topCtx.font = '500 10px IBM Plex Mono';
+  topCtx.fillText('cameraX='+cameraX.toFixed(2), dotX+8, dotY-8);
+
+  // Player dot
+  topCtx.fillStyle = '#fff'; topCtx.beginPath(); topCtx.arc(CX, CY, 6, 0, Math.PI*2); topCtx.fill();
+
+  // Screen strip
+  const SW = screenCanvas.width, SH = screenCanvas.height;
+  scrCtx.clearRect(0, 0, SW, SH);
+  const colW = SW / screenWidth;
+  for (let col = 0; col < screenWidth; col++) {
+    const cX = 2 * col / (screenWidth - 1) - 1;
+    const t = (cX + 1) / 2;
+    const r = Math.round(lerp(0,255,t)), g = Math.round(lerp(200,180,t)), b = Math.round(lerp(255,50,t));
+    const isSel = col === selectedCol;
+    scrCtx.fillStyle = isSel ? 'rgba(255,224,102,0.95)' : `rgba(${r},${g},${b},0.42)`;
+    const colH = isSel ? SH : SH * 0.66;
+    scrCtx.fillRect(col*colW+1, (SH-colH)/2, colW-2, colH);
+    if (screenWidth <= 20) {
+      scrCtx.fillStyle = isSel ? '#090b0f' : 'rgba(255,255,255,0.45)';
+      scrCtx.font = `${isSel?600:400} ${Math.min(colW*0.55,11)}px IBM Plex Mono`;
+      scrCtx.textAlign = 'center';
+      scrCtx.fillText(col, col*colW+colW/2, SH/2+4);
+    }
+  }
+  scrCtx.textAlign = 'left';
+  scrCtx.fillStyle = 'rgba(255,255,255,0.18)'; scrCtx.font = '9px IBM Plex Mono';
+  scrCtx.fillText('-1', 4, SH-4); scrCtx.fillText('0', SW/2-4, SH-4); scrCtx.fillText('+1', SW-20, SH-4);
+
+  // Info
+  document.getElementById('dirVec').textContent   = `(${dirX.toFixed(3)}, ${dirY.toFixed(3)})`;
+  document.getElementById('planeVec').textContent = `(${planeX.toFixed(3)}, ${planeY.toFixed(3)})`;
+  document.getElementById('selX').textContent     = selectedCol;
+  document.getElementById('selCamX').textContent  = cameraX.toFixed(3);
+  document.getElementById('selRay').textContent   = `(${rxD.toFixed(3)}, ${ryD.toFixed(3)})`;
+  document.getElementById('selAngle').textContent = (Math.atan2(ryD, rxD)*180/Math.PI).toFixed(1) + '°';
+}
+
+// ──────────────────────────────────────────────
+// ROTATION PAGE
+// ──────────────────────────────────────────────
+const rotCanvas = document.getElementById('topViewRot');
+const rotCtx    = rotCanvas.getContext('2d');
+
+let rotAngleDeg = 20, rotFovDeg = 66, rotSpeedDeg = 4;
+let autoRotating = false, showTrail = true;
+let rotInterval = null, autoInterval = null;
+const TRAIL_MAX = 20;
+let trail = [];
+let prevVecs = null;
+
+document.getElementById('rotSpeed').addEventListener('input', e => { rotSpeedDeg = +e.target.value; document.getElementById('rotSpeedVal').textContent = rotSpeedDeg + '°/passo'; drawRot(); });
+document.getElementById('fovRot')  .addEventListener('input', e => { rotFovDeg   = +e.target.value; document.getElementById('fovRotVal').textContent  = rotFovDeg + '°'; trail = []; prevVecs = null; drawRot(); });
+
+function doRotStep(dir) {
+  const s = dir * rotSpeedDeg * Math.PI / 180;
+  const cur = getVecs(rotAngleDeg, rotFovDeg);
+  prevVecs = { ...cur };
+  if (showTrail) { trail.push({ ...cur }); if (trail.length > TRAIL_MAX) trail.shift(); }
+  const next = applyRot(cur.dirX, cur.dirY, cur.planeX, cur.planeY, s);
+  rotAngleDeg = ((Math.atan2(next.dirY, next.dirX) * 180 / Math.PI) + 360) % 360;
+  drawRot();
+}
+
+function startRot(dir) {
+  if (rotInterval) return;
+  doRotStep(dir);
+  rotInterval = setInterval(() => doRotStep(dir), 80);
+  document.getElementById(dir < 0 ? 'btnLeft' : 'btnRight').classList.add('active');
+}
+function stopRot() {
+  clearInterval(rotInterval); rotInterval = null;
+  document.getElementById('btnLeft').classList.remove('active');
+  document.getElementById('btnRight').classList.remove('active');
+}
+function toggleAuto() {
+  autoRotating = !autoRotating;
+  document.getElementById('autoBtn').classList.toggle('on', autoRotating);
+  if (autoRotating) { autoInterval = setInterval(() => doRotStep(1), 55); }
+  else { clearInterval(autoInterval); autoInterval = null; }
+}
+function toggleTrail() {
+  showTrail = !showTrail;
+  document.getElementById('trailToggle').classList.toggle('on', showTrail);
+  if (!showTrail) trail = [];
+  drawRot();
+}
+function resetRot() {
+  rotAngleDeg = 20; trail = []; prevVecs = null;
+  autoRotating = false; clearInterval(autoInterval); autoInterval = null;
+  document.getElementById('autoBtn').classList.remove('on');
+  stopRot(); drawRot();
+}
+
+function drawRot() {
+  const W = rotCanvas.width, H = rotCanvas.height;
+  rotCtx.clearRect(0, 0, W, H);
+  drawGridAxes(rotCtx, W, H);
+
+  const { dirX, dirY, planeX, planeY } = getVecs(rotAngleDeg, rotFovDeg);
+
+  // ── Trail
+  if (showTrail && trail.length) {
+    trail.forEach((t, i) => {
+      const a = (i + 1) / (trail.length + 1);
+      // ghost rays
+      for (let c = 0; c <= 4; c++) {
+        const cX = c / 2 - 1;
+        const rxD = t.dirX + t.planeX*cX, ryD = t.dirY + t.planeY*cX;
+        rotCtx.strokeStyle = `rgba(176,111,255,${a*0.07})`; rotCtx.lineWidth = 1; rotCtx.setLineDash([]);
+        rotCtx.beginPath(); rotCtx.moveTo(CX,CY); rotCtx.lineTo(CX+rxD*SCALE*1.5, CY+ryD*SCALE*1.5); rotCtx.stroke();
+      }
+      // ghost plane
+      const p1x = CX+(t.dirX+t.planeX)*SCALE, p1y = CY+(t.dirY+t.planeY)*SCALE;
+      const p2x = CX+(t.dirX-t.planeX)*SCALE, p2y = CY+(t.dirY-t.planeY)*SCALE;
+      rotCtx.strokeStyle = `rgba(255,107,53,${a*0.3})`; rotCtx.lineWidth = 1.4;
+      rotCtx.beginPath(); rotCtx.moveTo(p1x,p1y); rotCtx.lineTo(p2x,p2y); rotCtx.stroke();
+      // ghost dir
+      const ex = CX+t.dirX*SCALE, ey = CY+t.dirY*SCALE;
+      rotCtx.strokeStyle = `rgba(168,255,120,${a*0.3})`; rotCtx.fillStyle = `rgba(168,255,120,${a*0.3})`;
+      rotCtx.lineWidth = 1.4;
+      const ux = t.dirX, uy = t.dirY, hl=9, hw=5;
+      rotCtx.beginPath(); rotCtx.moveTo(CX,CY); rotCtx.lineTo(ex-ux*hl, ey-uy*hl); rotCtx.stroke();
+      rotCtx.beginPath(); rotCtx.moveTo(ex,ey);
+      rotCtx.lineTo(ex-ux*hl-uy*hw, ey-uy*hl+ux*hw);
+      rotCtx.lineTo(ex-ux*hl+uy*hw, ey-uy*hl-ux*hw);
+      rotCtx.closePath(); rotCtx.fill();
+    });
+  }
+
+  // ── Current rays (faint)
+  for (let c = 0; c <= 8; c++) {
+    const cX = c / 4 - 1;
+    rotCtx.strokeStyle = 'rgba(0,229,255,0.10)'; rotCtx.lineWidth = 1; rotCtx.setLineDash([]);
+    rotCtx.beginPath(); rotCtx.moveTo(CX,CY);
+    rotCtx.lineTo(CX+(dirX+planeX*cX)*SCALE*1.5, CY+(dirY+planeY*cX)*SCALE*1.5); rotCtx.stroke();
+  }
+
+  // ── Current plane
+  const px1=CX+(dirX+planeX)*SCALE, py1=CY+(dirY+planeY)*SCALE;
+  const px2=CX+(dirX-planeX)*SCALE, py2=CY+(dirY-planeY)*SCALE;
+  rotCtx.strokeStyle = 'var(--plane-color)'; rotCtx.lineWidth = 2.5; rotCtx.setLineDash([]);
+  rotCtx.beginPath(); rotCtx.moveTo(px1,py1); rotCtx.lineTo(px2,py2); rotCtx.stroke();
+  rotCtx.fillStyle = 'rgba(255,107,53,0.5)'; rotCtx.font = '500 9px IBM Plex Mono';
+  rotCtx.fillText('plano', CX+dirX*SCALE-20, CY+dirY*SCALE-10);
+
+  // ── Rotation arc (angle swept this step)
+  if (prevVecs) {
+    const prevA = Math.atan2(prevVecs.dirY, prevVecs.dirX);
+    const currA = Math.atan2(dirY, dirX);
+    // Determine sweep direction
+    let da = currA - prevA;
+    if (da > Math.PI)  da -= 2*Math.PI;
+    if (da < -Math.PI) da += 2*Math.PI;
+    rotCtx.strokeStyle = 'rgba(176,111,255,0.65)'; rotCtx.lineWidth = 2; rotCtx.setLineDash([3,4]);
+    rotCtx.beginPath();
+    rotCtx.arc(CX, CY, 42, prevA, prevA + da, da < 0); rotCtx.stroke();
+    rotCtx.setLineDash([]);
+    // Arc label
+    const midA = prevA + da/2;
+    const lx = CX + Math.cos(midA)*58, ly = CY + Math.sin(midA)*58;
+    rotCtx.fillStyle = 'var(--purple)'; rotCtx.font = '600 10px IBM Plex Mono';
+    rotCtx.fillText(rotSpeedDeg+'°', lx-12, ly+4);
+    // Previous dir ghost arrow
+    drawArrow(rotCtx, CX, CY, CX+prevVecs.dirX*SCALE*0.75, CY+prevVecs.dirY*SCALE*0.75, 'rgba(176,111,255,0.45)', 1.5);
+  }
+
+  // ── Current dir
+  drawArrow(rotCtx, CX, CY, CX+dirX*SCALE, CY+dirY*SCALE, 'var(--dir-color)', 2.5);
+  rotCtx.fillStyle = 'var(--dir-color)'; rotCtx.font = '600 11px IBM Plex Mono';
+  rotCtx.fillText('dir', CX+dirX*SCALE*0.5+5, CY+dirY*SCALE*0.5-5);
+
+  // Player
+  rotCtx.fillStyle = '#fff'; rotCtx.beginPath(); rotCtx.arc(CX,CY,6,0,Math.PI*2); rotCtx.fill();
+
+  // Orbit circle + angle label
+  rotCtx.strokeStyle = 'rgba(255,255,255,0.09)'; rotCtx.lineWidth = 1; rotCtx.setLineDash([2,5]);
+  rotCtx.beginPath(); rotCtx.arc(CX,CY,SCALE*1.06,0,Math.PI*2); rotCtx.stroke();
+  rotCtx.setLineDash([]);
+  rotCtx.fillStyle = 'rgba(255,255,255,0.28)'; rotCtx.font = '500 10px IBM Plex Mono';
+  rotCtx.fillText(rotAngleDeg.toFixed(1)+'°', CX+dirX*(SCALE*1.18)-14, CY+dirY*(SCALE*1.18)+4);
+
+  // ── Info panel
+  const s = rotSpeedDeg * Math.PI / 180;
+  const next = applyRot(dirX, dirY, planeX, planeY, s);
+  const cs = Math.cos(s), sn = Math.sin(s);
+
+  document.getElementById('rotAngle').textContent    = rotAngleDeg.toFixed(2) + '°';
+  document.getElementById('rotSpeedRad').textContent = s.toFixed(5);
+  document.getElementById('dirBefore').textContent   = `(${dirX.toFixed(3)}, ${dirY.toFixed(3)})`;
+  document.getElementById('dirAfter').textContent    = `(${next.dirX.toFixed(3)}, ${next.dirY.toFixed(3)})`;
+  document.getElementById('planeBefore').textContent = `(${planeX.toFixed(3)}, ${planeY.toFixed(3)})`;
+  document.getElementById('planeAfter').textContent  = `(${next.planeX.toFixed(3)}, ${next.planeY.toFixed(3)})`;
+
+  document.getElementById('mcos').textContent   = cs.toFixed(4);
+  document.getElementById('msin').textContent   = sn.toFixed(4);
+  document.getElementById('m_cos1').textContent = cs.toFixed(4);
+  document.getElementById('m_sin1').textContent = sn.toFixed(4);
+  document.getElementById('m_sin2').textContent = sn.toFixed(4);
+  document.getElementById('m_cos2').textContent = cs.toFixed(4);
+  document.getElementById('m_newDirX').textContent = next.dirX.toFixed(4);
+  document.getElementById('m_newDirY').textContent = next.dirY.toFixed(4);
+}
+
+// ──────────────────────────────────────────────
+// PROJECTION PAGE
+// ──────────────────────────────────────────────
+const projCanvas  = document.getElementById('projView');
+const projCtx     = projCanvas.getContext('2d');
+const projScrCanvas = document.getElementById('projScreen');
+const projScrCtx    = projScrCanvas.getContext('2d');
+
+let projDist = 2.0, projSH = 240, projWH = 1.0;
+
+document.getElementById('projDist').addEventListener('input', e => { projDist = +e.target.value; document.getElementById('projDistVal').textContent = projDist.toFixed(2);      drawProj(); });
+document.getElementById('projSH')  .addEventListener('input', e => { projSH   = +e.target.value; document.getElementById('projSHVal').textContent  = projSH + ' px';           drawProj(); });
+document.getElementById('projWH')  .addEventListener('input', e => { projWH   = +e.target.value; document.getElementById('projWHVal').textContent  = projWH.toFixed(2) + ' u'; drawProj(); });
+
+// Make the side-view canvas interactive — drag wall
+let projDragging = false;
+projCanvas.addEventListener('mousedown',  e => { projDragging = true; projDragSet(e); });
+projCanvas.addEventListener('mousemove',  e => { if (projDragging) projDragSet(e); });
+projCanvas.addEventListener('mouseup',    () => projDragging = false);
+projCanvas.addEventListener('mouseleave', () => projDragging = false);
+projCanvas.addEventListener('touchstart', e => { projDragging = true; projDragSet(e.touches[0]); });
+projCanvas.addEventListener('touchmove',  e => { e.preventDefault(); projDragSet(e.touches[0]); });
+projCanvas.addEventListener('touchend',   () => projDragging = false);
+
+function projDragSet(e) {
+  const rect = projCanvas.getBoundingClientRect();
+  const x = (e.clientX - rect.left) * (projCanvas.width / rect.width);
+  // Map canvas x to world distance: playerX=60, worldUnitsPerPx
+  const PSCALE = 55; // pixels per world unit
+  const playerPx = 60;
+  const wallPx = x;
+  const d = Math.max(0.3, Math.min(6, (wallPx - playerPx) / PSCALE));
+  projDist = +d.toFixed(2);
+  document.getElementById('projDist').value = projDist;
+  document.getElementById('projDistVal').textContent = projDist.toFixed(2);
+  drawProj();
+}
+
+function drawProj() {
+  drawProjSideView();
+  drawProjScreen();
+  updateProjInfo();
+}
+
+function drawProjSideView() {
+  const W = projCanvas.width, H = projCanvas.height;
+  projCtx.clearRect(0, 0, W, H);
+
+  const PSCALE = 55;   // px per world unit
+  const playerX = 60;
+  const midY = H / 2;
+
+  // ── Background grid
+  projCtx.strokeStyle = 'rgba(255,255,255,0.033)'; projCtx.lineWidth = 1;
+  for (let i = 0; i <= W; i += 40) { projCtx.beginPath(); projCtx.moveTo(i,0); projCtx.lineTo(i,H); projCtx.stroke(); }
+  for (let i = 0; i <= H; i += 40) { projCtx.beginPath(); projCtx.moveTo(0,i); projCtx.lineTo(W,i); projCtx.stroke(); }
+
+  // ── Floor / ceiling shading
+  projCtx.fillStyle = 'rgba(0,229,255,0.03)';
+  projCtx.fillRect(0, 0, W, midY);
+  projCtx.fillStyle = 'rgba(255,107,53,0.04)';
+  projCtx.fillRect(0, midY, W, midY);
+
+  // Horizon line
+  projCtx.strokeStyle = 'rgba(255,255,255,0.08)'; projCtx.lineWidth = 1; projCtx.setLineDash([4,6]);
+  projCtx.beginPath(); projCtx.moveTo(0, midY); projCtx.lineTo(W, midY); projCtx.stroke();
+  projCtx.setLineDash([]);
+  projCtx.fillStyle = 'rgba(255,255,255,0.15)'; projCtx.font = '9px IBM Plex Mono';
+  projCtx.fillText('horizonte', 6, midY - 5);
+
+  // ── Distance ruler (dotted)
+  const wallX = playerX + projDist * PSCALE;
+  projCtx.strokeStyle = 'rgba(255,102,153,0.35)'; projCtx.lineWidth = 1; projCtx.setLineDash([3,5]);
+  projCtx.beginPath(); projCtx.moveTo(playerX, midY + 18); projCtx.lineTo(wallX, midY + 18); projCtx.stroke();
+  projCtx.setLineDash([]);
+  // Arrow caps on ruler
+  projCtx.strokeStyle = 'rgba(255,102,153,0.5)'; projCtx.lineWidth = 1;
+  [[playerX, -1],[wallX, 1]].forEach(([x, dir]) => {
+    projCtx.beginPath(); projCtx.moveTo(x, midY+12); projCtx.lineTo(x, midY+24); projCtx.stroke();
+  });
+  projCtx.fillStyle = 'rgba(255,102,153,0.8)'; projCtx.font = '600 11px IBM Plex Mono';
+  const rulerLabel = 'dist = ' + projDist.toFixed(2);
+  const rulerMid = (playerX + wallX) / 2;
+  projCtx.textAlign = 'center';
+  projCtx.fillText(rulerLabel, rulerMid, midY + 36);
+  projCtx.textAlign = 'left';
+
+  // ── Projection plane (screen) at distance 1 from player
+  const screenPlaneX = playerX + 1 * PSCALE;
+  const screenHalfPx = 70; // how tall we draw the screen plane in the diagram
+  projCtx.strokeStyle = 'rgba(0,229,255,0.7)'; projCtx.lineWidth = 2.5; projCtx.setLineDash([]);
+  projCtx.beginPath(); projCtx.moveTo(screenPlaneX, midY - screenHalfPx); projCtx.lineTo(screenPlaneX, midY + screenHalfPx); projCtx.stroke();
+  projCtx.fillStyle = 'rgba(0,229,255,0.5)'; projCtx.font = '500 9px IBM Plex Mono';
+  projCtx.fillText('tela', screenPlaneX + 5, midY - screenHalfPx - 4);
+
+  // ── Wall
+  const wallHalfWorld = projWH / 2;          // half wall height in world units
+  const wallHalfPx    = wallHalfWorld * PSCALE;
+  projCtx.fillStyle = 'rgba(180,140,255,0.18)';
+  projCtx.fillRect(wallX - 4, midY - wallHalfPx, 8, wallHalfPx * 2);
+  projCtx.strokeStyle = 'rgba(176,111,255,0.9)'; projCtx.lineWidth = 3;
+  projCtx.beginPath(); projCtx.moveTo(wallX, midY - wallHalfPx); projCtx.lineTo(wallX, midY + wallHalfPx); projCtx.stroke();
+  projCtx.fillStyle = 'rgba(176,111,255,0.6)'; projCtx.font = '500 9px IBM Plex Mono';
+  projCtx.fillText('parede', wallX + 6, midY - wallHalfPx - 4);
+  // Height brace
+  projCtx.strokeStyle = 'rgba(176,111,255,0.35)'; projCtx.lineWidth = 1; projCtx.setLineDash([2,4]);
+  projCtx.beginPath(); projCtx.moveTo(wallX + 14, midY - wallHalfPx); projCtx.lineTo(wallX + 14, midY + wallHalfPx); projCtx.stroke();
+  projCtx.setLineDash([]);
+  projCtx.fillStyle = 'rgba(176,111,255,0.5)'; projCtx.font = '500 9px IBM Plex Mono';
+  projCtx.textAlign = 'center';
+  projCtx.fillText(projWH.toFixed(2)+'u', wallX + 22, midY + 4);
+  projCtx.textAlign = 'left';
+
+  // ── Projection rays from player eye to top & bottom of wall
+  // These rays hit the screen plane and define the slice height
+  const eyeX = playerX, eyeY = midY;
+  const wallTopY = midY - wallHalfPx, wallBotY = midY + wallHalfPx;
+
+  // Extend lines to screen plane
+  // Line from eye to wallTop:  at screenPlaneX, y = eye + (screenPlaneX-eyeX)/(wallX-eyeX) * (wallTopY-eyeY)
+  function interpY(targetX, x2, y2) {
+    return eyeY + (targetX - eyeX) / (x2 - eyeX) * (y2 - eyeY);
+  }
+  const screenTopY = interpY(screenPlaneX, wallX, wallTopY);
+  const screenBotY = interpY(screenPlaneX, wallX, wallBotY);
+
+  // Draw full ray lines (eye → wall, extended beyond screen plane)
+  projCtx.strokeStyle = 'rgba(255,224,102,0.25)'; projCtx.lineWidth = 1; projCtx.setLineDash([3,4]);
+  projCtx.beginPath(); projCtx.moveTo(eyeX, eyeY); projCtx.lineTo(wallX, wallTopY); projCtx.stroke();
+  projCtx.beginPath(); projCtx.moveTo(eyeX, eyeY); projCtx.lineTo(wallX, wallBotY); projCtx.stroke();
+  projCtx.setLineDash([]);
+
+  // Solid portion from eye to screen plane
+  projCtx.strokeStyle = 'rgba(255,224,102,0.65)'; projCtx.lineWidth = 1.5;
+  projCtx.beginPath(); projCtx.moveTo(eyeX, eyeY); projCtx.lineTo(screenPlaneX, screenTopY); projCtx.stroke();
+  projCtx.beginPath(); projCtx.moveTo(eyeX, eyeY); projCtx.lineTo(screenPlaneX, screenBotY); projCtx.stroke();
+
+  // Highlight the slice on the screen plane
+  projCtx.strokeStyle = 'var(--selected-ray)'; projCtx.lineWidth = 4;
+  projCtx.beginPath(); projCtx.moveTo(screenPlaneX, screenTopY); projCtx.lineTo(screenPlaneX, screenBotY); projCtx.stroke();
+
+  // Slice height label on screen plane
+  const sliceScreenH = Math.abs(screenBotY - screenTopY);
+  projCtx.fillStyle = 'var(--selected-ray)'; projCtx.font = '600 10px IBM Plex Mono';
+  projCtx.fillText('fatia', screenPlaneX - 38, (screenTopY + screenBotY) / 2 + 4);
+
+  // Brace for slice
+  projCtx.strokeStyle = 'rgba(255,224,102,0.4)'; projCtx.lineWidth = 1; projCtx.setLineDash([2,3]);
+  projCtx.beginPath(); projCtx.moveTo(screenPlaneX - 10, screenTopY); projCtx.lineTo(screenPlaneX - 10, screenBotY); projCtx.stroke();
+  projCtx.setLineDash([]);
+
+  // ── Player
+  projCtx.fillStyle = '#fff'; projCtx.beginPath(); projCtx.arc(eyeX, eyeY, 7, 0, Math.PI*2); projCtx.fill();
+  projCtx.fillStyle = 'rgba(168,255,120,0.9)'; projCtx.font = '600 11px IBM Plex Mono';
+  projCtx.fillText('jogador', eyeX - 6, eyeY - 14);
+
+  // ── Drag hint
+  projCtx.fillStyle = 'rgba(255,255,255,0.12)'; projCtx.font = '500 9px IBM Plex Mono';
+  projCtx.fillText('← arraste a parede →', W / 2 - 50, H - 12);
+
+  // ── Formula overlay at top-right
+  const lineH = Math.round(projSH / projDist);
+  projCtx.fillStyle = 'rgba(10,12,16,0.75)';
+  projCtx.beginPath(); projCtx.roundRect(W-172, 12, 160, 52, 6); projCtx.fill();
+  projCtx.fillStyle = 'rgba(0,229,255,0.5)'; projCtx.font = '500 10px IBM Plex Mono';
+  projCtx.fillText('lineHeight =', W-166, 30);
+  projCtx.fillStyle = 'rgba(168,255,120,0.8)';
+  projCtx.fillText(projSH + ' / ' + projDist.toFixed(2), W-166, 44);
+  projCtx.fillStyle = 'var(--selected-ray)';
+  projCtx.fillText('= ' + lineH + ' px', W-166, 58);
+}
+
+function drawProjScreen() {
+  const W = projScrCanvas.width, H = projScrCanvas.height;
+  projScrCtx.clearRect(0, 0, W, H);
+
+  const distances = [0.5, 1.0, 2.0, 3.5, 6.0];
+  const N = distances.length;
+  const colW = W / N;
+
+  distances.forEach((d, i) => {
+    const x = i * colW;
+    const lineH = Math.min(projSH / d, projSH * 3); // cap for display
+    const drawScaleH = lineH / projSH; // fraction
+    const sliceH = Math.min(drawScaleH * H, H);
+    const sliceY = (H - sliceH) / 2;
+
+    // Ceiling
+    projScrCtx.fillStyle = 'rgba(0,229,255,0.06)';
+    projScrCtx.fillRect(x+1, 0, colW-2, sliceY);
+    // Floor
+    projScrCtx.fillStyle = 'rgba(255,107,53,0.07)';
+    projScrCtx.fillRect(x+1, sliceY + sliceH, colW-2, H - sliceY - sliceH);
+
+    // Wall slice — color by distance (near=warm, far=cool)
+    const t = i / (N - 1);
+    const r = Math.round(lerp(255, 80, t));
+    const g = Math.round(lerp(160, 140, t));
+    const b = Math.round(lerp(80, 255, t));
+    const isActive = Math.abs(d - projDist) < 0.8;
+    projScrCtx.fillStyle = isActive
+      ? `rgba(255,224,102,0.92)`
+      : `rgba(${r},${g},${b},0.75)`;
+    projScrCtx.fillRect(x+1, sliceY, colW-2, sliceH);
+
+    // distance label
+    projScrCtx.fillStyle = isActive ? '#090b0f' : 'rgba(255,255,255,0.5)';
+    projScrCtx.font = `${isActive?600:400} 10px IBM Plex Mono`;
+    projScrCtx.textAlign = 'center';
+    projScrCtx.fillText('d='+d, x + colW/2, H - 5);
+
+    // px label
+    const pxH = Math.round(projSH / d);
+    projScrCtx.fillStyle = isActive ? '#090b0f' : 'rgba(255,255,255,0.35)';
+    projScrCtx.font = `${isActive?600:400} 9px IBM Plex Mono`;
+    projScrCtx.fillText(pxH+'px', x + colW/2, Math.max(sliceY - 4, 11));
+  });
+  projScrCtx.textAlign = 'left';
+}
+
+function updateProjInfo() {
+  const lineH = Math.round(projSH / projDist);
+  const drawStart = Math.max(0, Math.round(-lineH / 2 + projSH / 2));
+  const drawEnd   = Math.min(projSH - 1, Math.round(lineH / 2 + projSH / 2));
+  const pct = Math.min(100, (lineH / projSH * 100)).toFixed(1);
+  document.getElementById('pi_dist').textContent  = projDist.toFixed(2) + ' u';
+  document.getElementById('pi_sh').textContent    = projSH + ' px';
+  document.getElementById('pi_slice').textContent = lineH + ' px';
+  document.getElementById('pi_pct').textContent   = pct + '%';
+  document.getElementById('pi_top').textContent   = drawStart + ' px';
+  document.getElementById('pi_bot').textContent   = drawEnd + ' px';
+}
+
+// ──────────────────────────────────────────────
+// DDA PAGE
+// ──────────────────────────────────────────────
+const ddaCanvas  = document.getElementById('ddaView');
+const ddaCtx     = ddaCanvas.getContext('2d');
+const fishCanvas = document.getElementById('ddaFisheye');
+const fishCtx    = fishCanvas.getContext('2d');
+
+const GRID_COLS = 11, GRID_ROWS = 11;
+const CELL = Math.floor(440 / GRID_COLS);
+
+let ddaMap = [
+  [1,1,1,1,1,1,1,1,1,1,1],
+  [1,0,0,0,0,0,0,0,0,0,1],
+  [1,0,0,0,1,0,0,0,0,0,1],
+  [1,0,0,0,1,0,0,0,0,0,1],
+  [1,0,1,0,0,0,0,1,0,0,1],
+  [1,0,0,0,0,0,0,0,0,0,1],
+  [1,0,0,0,0,0,1,1,0,0,1],
+  [1,0,0,1,0,0,0,0,0,0,1],
+  [1,0,0,0,0,0,0,0,1,0,1],
+  [1,0,0,0,0,0,0,0,0,0,1],
+  [1,1,1,1,1,1,1,1,1,1,1],
+];
+
+let ddaPlayerX = 2.5, ddaPlayerY = 5.5;
+let ddaAngleDeg = 30;
+let ddaCurrentStep = 0;
+let ddaSteps = [];
+let ddaAutoTimer = null;
+let ddaDraggingPlayer = false;
+
+document.getElementById('ddaAngle').addEventListener('input', e => {
+  ddaAngleDeg = +e.target.value;
+  document.getElementById('ddaAngleVal').textContent = ddaAngleDeg + '°';
+  ddaComputeSteps(); ddaCurrentStep = 0; drawDDA();
+});
+
+function ddaCanvasToWorld(e) {
+  const rect = ddaCanvas.getBoundingClientRect();
+  const sx = (e.clientX - rect.left) * (ddaCanvas.width / rect.width);
+  const sy = (e.clientY - rect.top)  * (ddaCanvas.height / rect.height);
+  return { wx: sx / CELL, wy: sy / CELL };
+}
+
+ddaCanvas.addEventListener('mousedown', e => {
+  const {wx, wy} = ddaCanvasToWorld(e);
+  const dx = wx - ddaPlayerX, dy = wy - ddaPlayerY;
+  if (Math.sqrt(dx*dx+dy*dy) < 0.7) { ddaDraggingPlayer = true; return; }
+  const mx = Math.floor(wx), my = Math.floor(wy);
+  if (mx > 0 && mx < GRID_COLS-1 && my > 0 && my < GRID_ROWS-1) {
+    ddaMap[my][mx] ^= 1;
+    ddaComputeSteps(); ddaCurrentStep = 0; drawDDA();
+  }
+});
+ddaCanvas.addEventListener('mousemove', e => {
+  if (!ddaDraggingPlayer) return;
+  const {wx, wy} = ddaCanvasToWorld(e);
+  const nx = Math.max(0.5, Math.min(GRID_COLS-0.5, wx));
+  const ny = Math.max(0.5, Math.min(GRID_ROWS-0.5, wy));
+  if (!ddaMap[Math.floor(ny)][Math.floor(nx)]) {
+    ddaPlayerX = nx; ddaPlayerY = ny;
+    ddaComputeSteps(); drawDDA();
+  }
+});
+ddaCanvas.addEventListener('mouseup',    () => ddaDraggingPlayer = false);
+ddaCanvas.addEventListener('mouseleave', () => ddaDraggingPlayer = false);
+
+function ddaComputeSteps() {
+  ddaSteps = [];
+  const rad = ddaAngleDeg * Math.PI / 180;
+  const rdx = Math.cos(rad), rdy = Math.sin(rad);
+  let mx = Math.floor(ddaPlayerX), my = Math.floor(ddaPlayerY);
+  const ddx = Math.abs(rdx) < 1e-10 ? 1e30 : Math.abs(1/rdx);
+  const ddy = Math.abs(rdy) < 1e-10 ? 1e30 : Math.abs(1/rdy);
+  const stepX = rdx < 0 ? -1 : 1, stepY = rdy < 0 ? -1 : 1;
+  let sx = rdx < 0 ? (ddaPlayerX-mx)*ddx : (mx+1-ddaPlayerX)*ddx;
+  let sy = rdy < 0 ? (ddaPlayerY-my)*ddy : (my+1-ddaPlayerY)*ddy;
+  ddaSteps.push({mx,my,sx,sy,ddx,ddy,side:-1,hit:false,stepX,stepY,rdx,rdy});
+  for (let i = 0; i < 25; i++) {
+    let side;
+    if (sx < sy) { sx += ddx; mx += stepX; side = 0; }
+    else         { sy += ddy; my += stepY; side = 1; }
+    const perp  = side===0 ? sx-ddx : sy-ddy;
+    const hx    = ddaPlayerX + rdx*perp, hy = ddaPlayerY + rdy*perp;
+    const euclid = Math.sqrt((hx-ddaPlayerX)**2+(hy-ddaPlayerY)**2);
+    const hit = mx>=0&&mx<GRID_COLS&&my>=0&&my<GRID_ROWS&&ddaMap[my][mx]===1;
+    ddaSteps.push({mx,my,sx,sy,ddx,ddy,side,hit,stepX,stepY,rdx,rdy,perp,euclid,hx,hy});
+    if (hit) break;
+  }
+}
+
+function ddaStep(dir) {
+  ddaCurrentStep = Math.max(0, Math.min(ddaSteps.length-1, ddaCurrentStep + dir));
+  drawDDA();
+}
+
+function toggleDdaAuto() {
+  if (ddaAutoTimer) {
+    clearInterval(ddaAutoTimer); ddaAutoTimer = null;
+    document.getElementById('ddaAutoBtn').classList.remove('on'); return;
+  }
+  document.getElementById('ddaAutoBtn').classList.add('on');
+  ddaCurrentStep = 0;
+  ddaAutoTimer = setInterval(() => {
+    ddaCurrentStep = (ddaCurrentStep + 1) % ddaSteps.length;
+    drawDDA();
+  }, 550);
+}
+
+function ddaReset() {
+  if (ddaAutoTimer) { clearInterval(ddaAutoTimer); ddaAutoTimer = null; document.getElementById('ddaAutoBtn').classList.remove('on'); }
+  ddaCurrentStep = 0; drawDDA();
+}
+
+function drawDDA() {
+  if (!ddaSteps.length) ddaComputeSteps();
+  drawDDAGrid();
+  drawDDAFisheye();
+  updateDDAInfo();
+}
+
+function drawDDAGrid() {
+  const W = ddaCanvas.width, H = ddaCanvas.height;
+  ddaCtx.clearRect(0,0,W,H);
+  const st = ddaSteps[Math.min(ddaCurrentStep, ddaSteps.length-1)];
+
+  // Visited cells
+  for (let s = 1; s <= ddaCurrentStep && s < ddaSteps.length; s++) {
+    const ss = ddaSteps[s];
+    const a = 0.07 + 0.07*(s/ddaSteps.length);
+    ddaCtx.fillStyle = ss.side===0 ? `rgba(168,255,120,${a})` : `rgba(255,107,53,${a})`;
+    ddaCtx.fillRect(ss.mx*CELL, ss.my*CELL, CELL, CELL);
+  }
+
+  // Grid cells
+  for (let r = 0; r < GRID_ROWS; r++) {
+    for (let c = 0; c < GRID_COLS; c++) {
+      const x = c*CELL, y = r*CELL;
+      if (ddaMap[r][c]) {
+        ddaCtx.fillStyle = 'rgba(140,100,255,0.5)';
+        ddaCtx.fillRect(x,y,CELL,CELL);
+      }
+      ddaCtx.strokeStyle = 'rgba(255,255,255,0.055)';
+      ddaCtx.lineWidth = 1; ddaCtx.setLineDash([]);
+      ddaCtx.strokeRect(x,y,CELL,CELL);
+    }
+  }
+
+  // Current cell highlight
+  ddaCtx.fillStyle = 'rgba(255,224,102,0.15)';
+  ddaCtx.fillRect(st.mx*CELL, st.my*CELL, CELL, CELL);
+  ddaCtx.strokeStyle = 'var(--selected-ray)'; ddaCtx.lineWidth = 2;
+  ddaCtx.strokeRect(st.mx*CELL+1, st.my*CELL+1, CELL-2, CELL-2);
+
+  const px = ddaPlayerX*CELL, py = ddaPlayerY*CELL;
+  const rdx = ddaSteps[0].rdx, rdy = ddaSteps[0].rdy;
+
+  // Full ray (faint dashed)
+  const finalSt = ddaSteps[ddaSteps.length-1];
+  const reX = finalSt.hx !== undefined ? finalSt.hx*CELL : px+rdx*440;
+  const reY = finalSt.hy !== undefined ? finalSt.hy*CELL : py+rdy*440;
+  ddaCtx.strokeStyle = 'rgba(255,224,102,0.13)'; ddaCtx.lineWidth = 1.5; ddaCtx.setLineDash([3,5]);
+  ddaCtx.beginPath(); ddaCtx.moveTo(px,py); ddaCtx.lineTo(reX,reY); ddaCtx.stroke();
+  ddaCtx.setLineDash([]);
+
+  // Crossing dots & lines
+  for (let s = 1; s <= ddaCurrentStep && s < ddaSteps.length; s++) {
+    const ss = ddaSteps[s];
+    if (ss.perp === undefined) continue;
+    const hx = ddaPlayerX + rdx*ss.perp, hy = ddaPlayerY + rdy*ss.perp;
+    if (ss.side === 0) {
+      ddaCtx.fillStyle = 'rgba(168,255,120,0.9)';
+      ddaCtx.strokeStyle = 'rgba(168,255,120,0.3)'; ddaCtx.lineWidth = 1; ddaCtx.setLineDash([2,4]);
+      ddaCtx.beginPath(); ddaCtx.moveTo(hx*CELL,0); ddaCtx.lineTo(hx*CELL,H); ddaCtx.stroke();
+    } else {
+      ddaCtx.fillStyle = 'rgba(255,107,53,0.9)';
+      ddaCtx.strokeStyle = 'rgba(255,107,53,0.3)'; ddaCtx.lineWidth = 1; ddaCtx.setLineDash([2,4]);
+      ddaCtx.beginPath(); ddaCtx.moveTo(0,hy*CELL); ddaCtx.lineTo(W,hy*CELL); ddaCtx.stroke();
+    }
+    ddaCtx.setLineDash([]);
+    ddaCtx.beginPath(); ddaCtx.arc(hx*CELL, hy*CELL, 4, 0, Math.PI*2); ddaCtx.fill();
+  }
+
+  // Solid ray to current step
+  let rvX = px + rdx*30, rvY = py + rdy*30;
+  if (ddaCurrentStep > 0 && st.perp !== undefined) { rvX = ddaPlayerX*CELL + rdx*st.perp*CELL; rvY = ddaPlayerY*CELL + rdy*st.perp*CELL; }
+  ddaCtx.strokeStyle = 'rgba(255,224,102,0.85)'; ddaCtx.lineWidth = 2; ddaCtx.setLineDash([]);
+  ddaCtx.beginPath(); ddaCtx.moveTo(px,py); ddaCtx.lineTo(rvX,rvY); ddaCtx.stroke();
+
+  // Final step: show perp vs euclidean
+  if (ddaCurrentStep === ddaSteps.length-1 && finalSt.hx !== undefined) {
+    const hx = finalSt.hx*CELL, hy = finalSt.hy*CELL;
+    const perpX = ddaPlayerX*CELL + rdx*finalSt.perp*CELL;
+    const perpY = ddaPlayerY*CELL + rdy*finalSt.perp*CELL;
+    // Euclidean (dashed red)
+    ddaCtx.strokeStyle = 'rgba(255,80,80,0.55)'; ddaCtx.lineWidth = 1.5; ddaCtx.setLineDash([3,4]);
+    ddaCtx.beginPath(); ddaCtx.moveTo(px,py); ddaCtx.lineTo(hx,hy); ddaCtx.stroke(); ddaCtx.setLineDash([]);
+    // Perpendicular (solid pink, thicker)
+    ddaCtx.strokeStyle = '#ff6b99'; ddaCtx.lineWidth = 3;
+    ddaCtx.beginPath(); ddaCtx.moveTo(px,py); ddaCtx.lineTo(perpX,perpY); ddaCtx.stroke();
+    ddaCtx.fillStyle = '#ff6b99'; ddaCtx.font = '600 10px IBM Plex Mono';
+    ddaCtx.fillText('perpWallDist', (px+perpX)/2+5, (py+perpY)/2-6);
+    // Hit point
+    ddaCtx.fillStyle = '#ff6b99';
+    ddaCtx.beginPath(); ddaCtx.arc(hx,hy,6,0,Math.PI*2); ddaCtx.fill();
+  }
+
+  // Player
+  ddaCtx.fillStyle = '#fff'; ddaCtx.beginPath(); ddaCtx.arc(px,py,7,0,Math.PI*2); ddaCtx.fill();
+  ddaCtx.strokeStyle = 'var(--dir-color)'; ddaCtx.lineWidth = 2.5;
+  ddaCtx.beginPath(); ddaCtx.moveTo(px,py); ddaCtx.lineTo(px+rdx*18,py+rdy*18); ddaCtx.stroke();
+
+  document.getElementById('ddaStepLabel').textContent = `passo ${ddaCurrentStep} / ${ddaSteps.length-1}`;
+}
+
+function drawDDAFisheye() {
+  const W = fishCanvas.width, H = fishCanvas.height;
+  fishCtx.clearRect(0,0,W,H);
+  const NRAYS = 60;
+  const dirRad = ddaAngleDeg * Math.PI / 180;
+  const planeLen = Math.tan(66 * Math.PI / 360);
+  const eH = H*0.41, pH = H*0.41;
+  const eY0 = 3, pY0 = H/2+3;
+  const cw = W/NRAYS;
+
+  fishCtx.fillStyle = 'rgba(255,80,80,0.5)'; fishCtx.font = '500 9px IBM Plex Mono';
+  fishCtx.fillText('euclidiana (distorcida)', 4, eY0+eH+12);
+  fishCtx.fillStyle = '#ff6b99';
+  fishCtx.fillText('perpendicular (correto)', 4, pY0+pH+12);
+
+  for (let i = 0; i < NRAYS; i++) {
+    const camX = 2*i/(NRAYS-1)-1;
+    const rX = Math.cos(dirRad) + (-Math.sin(dirRad))*planeLen*camX;
+    const rY = Math.sin(dirRad) + ( Math.cos(dirRad))*planeLen*camX;
+    let mx=Math.floor(ddaPlayerX), my=Math.floor(ddaPlayerY);
+    const ddx2 = Math.abs(rX)<1e-10?1e30:Math.abs(1/rX);
+    const ddy2 = Math.abs(rY)<1e-10?1e30:Math.abs(1/rY);
+    const sX2 = rX<0?(ddaPlayerX-mx)*ddx2:(mx+1-ddaPlayerX)*ddx2;
+    const sY2 = rY<0?(ddaPlayerY-my)*ddy2:(my+1-ddaPlayerY)*ddy2;
+    let sx2=sX2,sy2=sY2,side2=0,hit2=false;
+    const stX=rX<0?-1:1,stY=rY<0?-1:1;
+    for(let k=0;k<30&&!hit2;k++){
+      if(sx2<sy2){sx2+=ddx2;mx+=stX;side2=0;}else{sy2+=ddy2;my+=stY;side2=1;}
+      if(mx>=0&&mx<GRID_COLS&&my>=0&&my<GRID_ROWS&&ddaMap[my][mx])hit2=true;
+    }
+    if(!hit2)continue;
+    const perp2=side2===0?sx2-ddx2:sy2-ddy2;
+    const hx2=ddaPlayerX+rX*perp2,hy2=ddaPlayerY+rY*perp2;
+    const euclid2=Math.sqrt((hx2-ddaPlayerX)**2+(hy2-ddaPlayerY)**2);
+    const x=i*cw;
+    // Euclidean
+    const eSlice=Math.min(eH*4,eH*2.2/euclid2);
+    fishCtx.fillStyle=`rgba(255,80,80,${Math.min(0.85,0.4/euclid2+0.15)})`;
+    fishCtx.fillRect(x+0.5,eY0+(eH-eSlice)/2,cw-1,eSlice);
+    // Perp
+    const pSlice=Math.min(pH*4,pH*2.2/perp2);
+    fishCtx.fillStyle=`rgba(255,107,153,${Math.min(0.85,0.4/perp2+0.15)})`;
+    fishCtx.fillRect(x+0.5,pY0+(pH-pSlice)/2,cw-1,pSlice);
+  }
+  fishCtx.strokeStyle='rgba(255,255,255,0.07)';fishCtx.lineWidth=1;
+  fishCtx.beginPath();fishCtx.moveTo(0,H/2);fishCtx.lineTo(W,H/2);fishCtx.stroke();
+}
+
+function updateDDAInfo() {
+  if (!ddaSteps.length) return;
+  const st = ddaSteps[Math.min(ddaCurrentStep, ddaSteps.length-1)];
+  document.getElementById('dda_cell').textContent  = `(${st.mx}, ${st.my})`;
+  document.getElementById('dda_stepn').textContent = ddaCurrentStep;
+  document.getElementById('dda_side').textContent  = ddaCurrentStep===0 ? '—' : (st.side===0 ? 'X (verde)' : 'Y (laranja)');
+  document.getElementById('dda_ddx').textContent   = st.ddx>1e10?'∞':st.ddx.toFixed(4);
+  document.getElementById('dda_ddy').textContent   = st.ddy>1e10?'∞':st.ddy.toFixed(4);
+  document.getElementById('dda_sdx').textContent   = st.sx>1e10?'∞':st.sx.toFixed(4);
+  document.getElementById('dda_sdy').textContent   = st.sy>1e10?'∞':st.sy.toFixed(4);
+  document.getElementById('dda_euclid').textContent= st.euclid!==undefined?st.euclid.toFixed(4):'—';
+  document.getElementById('dda_perp').textContent  = st.perp!==undefined?st.perp.toFixed(4):'—';
+}
+
+// ── Init
+ddaComputeSteps();
+drawRays();
+drawRot();
+drawProj();
+drawDDA();
+</script>
+</body>
+</html>
